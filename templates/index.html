@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Company Employee Support Portal</title>
+</head>
+<body>
+    <h1>Company Employee Support Portal</h1>
+
+    <p>Welcome! Submit your problem below, and our support team will assist you.</p>
+
+    <form action="/submit" method="POST">
+        <label for="name">Your Name:</label><br>
+        <input type="text" id="name" name="name" required><br><br>
+
+       <label for="category">Support Category:</label><br>
+<select id="category" name="category" required>
+    <option value="">Choose a category</option>
+    <option value="Computer Problem">Computer Problem</option>
+    <option value="Account Access">Account Access</option>
+    <option value="Software Problem">Software Problem</option>
+    <option value="Other">Other</option>
+</select><br><br>
+ <label for="problem">Describe Your Problem:</label><br>
+        <textarea id="problem" name="problem" rows="5" required></textarea><br><br>
+
+        <button type="submit">Submit Support Request</button>
+    </form>
+</body>
+</html>
