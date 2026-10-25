@@ -1,3 +1,4 @@
+import sqlite3
 from flask import Flask, render_template, request
 
 app = Flask(__name__)
@@ -11,6 +12,16 @@ def submit():
     name = request.form.get("name")
     category = request.form.get("category")
     problem = request.form.get("problem")
+    connection = sqlite3.connect("database/support.db")
+    cursor = connection.cursor()
+
+    cursor.execute(
+        "INSERT INTO support_requests (name, category, problem) VALUES (?, ?, ?)",
+        (name, category, problem)
+    )
+
+    connection.commit()
+    connection.close()
 
     return f"""
     <h1>Support Request Received</h1>
