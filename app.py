@@ -12,7 +12,9 @@ def submit():
     name = request.form.get("name")
     category = request.form.get("category")
     problem = request.form.get("problem")
-    connection = sqlite3.connect("database/support.db")
+    connection = sqlite3.connect(
+    app.config.get("DATABASE", "database/support.db")
+)
     cursor = connection.cursor()
 
     cursor.execute(
