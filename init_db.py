@@ -1,4 +1,7 @@
+import os
 import sqlite3
+
+os.makedirs("database", exist_ok=True)
 
 connection = sqlite3.connect("database/support.db")
 
