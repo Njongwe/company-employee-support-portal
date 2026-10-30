@@ -42,3 +42,5 @@ ansible/inventory/hosts.yml
 
 # SQLite database files
 database/*.db
+
+docs/INTERVIEW-PREP.md
