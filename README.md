@@ -23,3 +23,5 @@ Initial repository setup.
 Development environment: macOS
 
 Cloud platform: AWS
+
+Development environment: MacBook Pro (Apple Silicon)
