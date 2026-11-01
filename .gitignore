@@ -44,3 +44,5 @@ ansible/inventory/hosts.yml
 database/*.db
 
 docs/INTERVIEW-PREP.md
+
+.vscode/
