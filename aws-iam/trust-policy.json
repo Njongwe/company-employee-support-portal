@@ -1,3 +1,4 @@
+
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -10,7 +11,7 @@
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:Njongwe/company-employee-support-portal:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub": "repo:Njongwe@153155364/company-employee-support-portal@1428011606:ref:refs/heads/main"
         }
       }
     }
