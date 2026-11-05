@@ -142,3 +142,79 @@ This means the database was stored separately from the application container.
 When I replaced the container, the saved employee requests remained available.
 
 I verified this by checking the database and confirming that all three test requests were still saved.
+
+## 11. Automated CI/CD Pipeline
+I used GitHub Actions to automate the process of testing and deploying the Employee Support Portal.
+
+CI/CD means Continuous Integration and Continuous Deployment.
+
+Instead of manually testing the application, building the Docker image, uploading it to Amazon ECR, and deploying it to the EC2 server, I created an automated workflow.
+
+### How the CI/CD Pipeline Works
+
+The pipeline follows these steps:
+
+1. I make changes to the application or project code.
+2. I push the changes to the `main` branch on GitHub.
+3. GitHub Actions automatically starts the workflow.
+4. The workflow installs the required Python packages.
+5. It runs pytest to check that the application tests pass.
+6. GitHub Actions uses OpenID Connect (OIDC) to securely obtain temporary AWS permissions through an IAM role.
+7. The workflow builds a Docker image and tags it with the Git commit ID.
+8. The Docker image is uploaded to Amazon ECR.
+9. GitHub Actions uses AWS Systems Manager to send deployment instructions to the EC2 server.
+10. The EC2 server downloads the new Docker image from ECR.
+11. The old application container is replaced with a new container.
+12. The workflow checks whether the application is responding successfully.
+
+### AWS Services Used in the Pipeline
+
+| Service | Purpose |
+|---|---|
+| GitHub Actions | Automatically runs the testing and deployment workflow. |
+| AWS IAM | Controls permissions for GitHub Actions and the EC2 server. |
+| OpenID Connect (OIDC) | Allows GitHub Actions to obtain temporary AWS credentials without storing permanent AWS access keys in GitHub. |
+| Amazon ECR | Stores the Docker images built by the workflow. |
+| AWS Systems Manager (SSM) | Sends deployment instructions to the EC2 server without requiring SSH access from GitHub Actions. |
+| Amazon EC2 | Runs the updated application container. |
+
+### Security and Deployment
+
+I configured GitHub Actions to use OpenID Connect (OIDC) with an AWS IAM role.
+
+This means GitHub Actions does not need permanent AWS access keys stored in GitHub to access AWS.
+
+I also configured the EC2 server with an IAM role that allows it to download Docker images from Amazon ECR and communicate with AWS Systems Manager.
+
+### Deployment Verification
+
+After the workflow completed successfully:
+
+- GitHub Actions reported that the workflow succeeded.
+- The Docker image was uploaded to Amazon ECR.
+- AWS Systems Manager successfully sent the deployment command to the EC2 server.
+- The new Docker container started successfully.
+- The application responded to the health check.
+- I opened the application in my browser and confirmed that it was working.
+
+### Challenges and Lessons Learned
+
+During deployment, the initial health check sometimes ran before the Flask application was ready to accept connections.
+
+I improved the deployment script by adding a short delay and retry attempts to the health check.
+
+This helped the workflow wait for the application to become available before completing deployment.
+
+### What I Learned
+
+Through this CI/CD implementation, I learned how to:
+
+- Automate application testing with GitHub Actions.
+- Build Docker images automatically.
+- Publish Docker images to Amazon ECR.
+- Configure secure GitHub-to-AWS access using OIDC.
+- Use AWS Systems Manager to deploy an application remotely.
+- Replace an existing Docker container with an updated version.
+- Verify that an application is responding after deployment.
+
+This completed an automated workflow from pushing code to GitHub to running the updated application on an AWS EC2 server.

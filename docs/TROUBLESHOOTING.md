@@ -67,3 +67,20 @@
 **Solution:** I used SSH for the lab connection and identified the temporary security group rule for removal during security cleanup.
 
 **Lesson:** Server access should be restricted to trusted sources. SSH should not remain open to everyone.
+
+## 9. CI/CD Deployment Health Check Failed
+
+**Problem:** During the first automated deployment, the health check sometimes failed with a connection reset error:
+
+`curl: (56) Recv failure: Connection reset by peer`
+
+The Docker container had started, but the Flask application was not always ready to accept connections when the health check ran.
+
+**Solution:** I updated the deployment script by adding a five-second delay and retry attempts:
+
+- `sleep 5` gives the application time to start.
+- `curl --fail --retry 15 --retry-delay 3 --retry-connrefused http://localhost/` checks the application and retries certain connection failures.
+
+After updating the health check, I pushed the change to GitHub and confirmed that the GitHub Actions workflow completed successfully.
+
+**Lesson:** A container starting does not always mean the application inside it is ready. A deployment health check helps verify that the application is responding before the deployment is considered successful.
