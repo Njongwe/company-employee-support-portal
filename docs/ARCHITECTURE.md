@@ -22,10 +22,11 @@ flowchart TD
     J --> K[Flask Application]
     K --> L[SQLite Database]
     L --> M[Docker Named Volume]
+```
 
-    ## 3. CI/CD Pipeline Architecture
+## 3. CI/CD Pipeline Architecture
 
-    The original architecture used manual steps to build and deploy the application. I later improved this process by introducing GitHub Actions to automate testing, Docker image creation, and deployment to AWS.
+The original architecture used manual steps to build and deploy the application. I later improved this process by introducing GitHub Actions to automate testing, Docker image creation, and deployment to AWS.
 
 The CI/CD pipeline connects GitHub, AWS IAM, Amazon ECR, AWS Systems Manager, and the EC2 server.
 
@@ -48,6 +49,7 @@ flowchart TD
     K --> L[Start Flask Application]
     L --> M[Health Check]
     M --> N[Employee Browser]
+```
 
 
 **What this diagram above explains:** Your code starts in GitHub, gets tested and packaged automatically, then reaches your EC2 server through AWS Systems Manager. The updated application is started and checked.
@@ -73,3 +75,36 @@ The developer pushes code to GitHub. GitHub Actions runs the application tests u
 GitHub Actions then uses AWS Systems Manager to instruct the EC2 server to download the new image and replace the old application container.
 
 Finally, the workflow checks the application response to confirm that the deployment was successful.
+
+## 4. Local Docker and Gunicorn Architecture
+
+I updated the application container to use Gunicorn instead of Flask's built-in development server.
+
+The following diagram represents the local Docker implementation that I successfully tested.
+
+### Gunicorn Architecture Diagram
+
+```mermaid
+flowchart TD
+    A[Employee Browser] -->|HTTP Port 5001| B[Docker Container]
+    B --> C[Gunicorn Application Server]
+    C --> D[Flask Application]
+    D --> E[SQLite Database]
+    E --> F[Docker Named Volume]
+    C --> G[Worker Process 1]
+    C --> H[Worker Process 2]
+```
+
+### Components and Their Responsibilities
+
+| Component | Responsibility |
+|---|---|
+| Employee Browser | Sends requests to the application. |
+| Docker Container | Runs the application in an isolated environment. |
+| Gunicorn | Serves the Flask application and manages worker processes. |
+| Flask | Handles application routes and employee support requests. |
+| SQLite | Stores employee support requests. |
+| Docker Named Volume | Keeps database data separate from the container lifecycle. |
+| Gunicorn Workers | Handle incoming application requests. |
+
+**Testing status:** This architecture was successfully tested locally using Docker. Deployment of this Gunicorn configuration to AWS EC2 remains a future step.

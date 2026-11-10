@@ -84,3 +84,55 @@ The Docker container had started, but the Flask application was not always ready
 After updating the health check, I pushed the change to GitHub and confirmed that the GitHub Actions workflow completed successfully.
 
 **Lesson:** A container starting does not always mean the application inside it is ready. A deployment health check helps verify that the application is responding before the deployment is considered successful.
+
+## 10. Gunicorn Application Server Issues
+
+### Problem 1: Gunicorn Version Not Available
+
+**Problem:** During the Docker image build, pip reported:
+
+`ERROR: No matching distribution found for gunicorn==26.2.2`
+
+**Cause:** The specified Gunicorn version was not available in the package versions returned by pip.
+
+**Solution:** I checked the available versions and corrected the Gunicorn version in `requirements.txt` to `26.2.0`.
+
+I rebuilt the Docker image successfully.
+
+**Lesson:** Always verify dependency versions before using them in a project.
+
+### Problem 2: Docker Container Starts but Application Does Not Respond
+
+**Possible causes:**
+- Gunicorn failed to start.
+- The application is listening on the wrong port.
+- The Docker port mapping is incorrect.
+- The application has a startup error.
+
+**Troubleshooting commands:**
+
+Check whether the container is running:
+
+```bash
+docker ps
+```
+
+Inspect the application logs:
+
+```bash
+docker logs employee-support-portal-gunicorn
+```
+
+Test the application response:
+
+```bash
+curl -I http://localhost:5001/
+```
+
+**Expected result:**
+
+`HTTP/1.1 200 OK`
+
+The response should also identify Gunicorn as the server.
+
+**Lesson:** Check container status, application logs, port configuration, and HTTP response when troubleshooting application availability.

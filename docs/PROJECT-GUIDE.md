@@ -218,3 +218,58 @@ Through this CI/CD implementation, I learned how to:
 - Verify that an application is responding after deployment.
 
 This completed an automated workflow from pushing code to GitHub to running the updated application on an AWS EC2 server.
+
+## 12. Gunicorn Application Server
+
+I updated the Employee Support Portal to use Gunicorn instead of Flask's built-in development server when running inside Docker.
+
+Gunicorn is a Python application server that serves the Flask application and can handle incoming requests using multiple worker processes.
+
+### Why I Used Gunicorn
+
+Flask's built-in development server is intended for development and testing. Gunicorn provides a more suitable application server for running a deployed Flask application.
+
+### Gunicorn Configuration
+
+I added Gunicorn to `requirements.txt` and updated the Dockerfile to start the application using Gunicorn.
+
+The Dockerfile uses the following command:
+
+```bash
+python init_db.py && gunicorn --bind 0.0.0.0:5001 --workers 2 app:app
+```
+
+This command:
+
+- Initializes the SQLite database.
+- Starts Gunicorn on port 5001.
+- Creates two worker processes to handle incoming requests.
+- Uses `app:app` to identify the Flask application.
+
+### Docker Testing and Verification
+
+I built the Docker image for the Linux AMD64 architecture and started the application using Gunicorn.
+
+I verified that:
+
+- The Docker image built successfully.
+- Gunicorn started successfully with two workers.
+- The application homepage returned HTTP 200 OK.
+- The response headers identified Gunicorn as the server.
+- An employee could submit a support request.
+- The submitted request was saved in the SQLite database.
+- The database record remained available after stopping and restarting the container.
+- The database record also remained available after removing and replacing the application container using the same Docker named volume.
+
+### What I Learned
+
+Through this implementation, I learned how to:
+
+- Understand the difference between Flask's development server and Gunicorn.
+- Configure Gunicorn inside a Docker container.
+- Use multiple Gunicorn worker processes.
+- Verify application availability using HTTP requests.
+- Separate application containers from persistent database storage.
+- Preserve application data when replacing containers.
+
+**Implementation status:** Gunicorn was successfully tested locally inside Docker. Deployment of the Gunicorn image to AWS EC2 remains a separate step.
