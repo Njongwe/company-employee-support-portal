@@ -108,3 +108,73 @@ flowchart TD
 | Gunicorn Workers | Handle incoming application requests. |
 
 **Testing status:** This architecture was successfully tested locally using Docker. Deployment of this Gunicorn configuration to AWS EC2 remains a future step.
+
+## 5. AWS CloudWatch Monitoring and Logging Architecture
+
+I implemented Amazon CloudWatch to monitor the EC2 server and collect application and operating system logs.
+
+This provides centralized visibility into the health of the server and the activity of the application.
+
+### CloudWatch Architecture Diagram
+
+```mermaid
+flowchart TD
+    A[Employee Support Portal EC2 Server]
+
+    A --> B[Docker Container]
+    A --> C[Amazon Linux 2023]
+
+    B --> D[Docker Application Log File]
+    C --> E[systemd-journald]
+
+    E --> F[Systemd Journal Forwarding Service]
+    F --> G[System JSON Log File]
+
+    D --> H[Amazon CloudWatch Agent]
+    G --> H
+
+    H --> I[CloudWatch Logs]
+
+    I --> J[Application Log Group]
+    I --> K[System Log Group]
+
+    A --> L[EC2 CloudWatch Metrics]
+    L --> M[CloudWatch CPU Alarm]
+    M --> N[Amazon SNS]
+    N --> O[Email Notification]
+```
+
+### CloudWatch Components and Their Responsibilities
+
+| Component | Responsibility |
+|---|---|
+| Amazon EC2 | Runs the Employee Support Portal server. |
+| CloudWatch Metrics | Collects EC2 performance metrics such as CPU utilization. |
+| CloudWatch Alarm | Monitors CPU utilization and detects when it exceeds the configured threshold. |
+| Amazon SNS | Sends email notifications when the alarm enters the configured alarm state. |
+| CloudWatch Agent | Collects application and operating system log files. |
+| systemd-journald | Records operating system events on Amazon Linux 2023. |
+| Systemd Forwarding Service | Writes new system journal entries into a JSON log file. |
+| CloudWatch Logs | Stores application and system logs centrally. |
+
+### CloudWatch Log Groups
+
+I created two CloudWatch log groups:
+
+| Log Group | Purpose | Retention |
+|---|---|---|
+| `/employee-support-portal/application` | Stores Docker application logs. | 14 days |
+| `/employee-support-portal/system` | Stores Amazon Linux system logs. | 14 days |
+
+### Monitoring and Logging Flow
+
+1. EC2 produces performance metrics that are available in CloudWatch.
+2. CloudWatch evaluates CPU utilization against the configured alarm threshold.
+3. When the alarm enters the configured alarm state, Amazon SNS sends an email notification.
+4. Docker records application output in its container log file.
+5. Amazon Linux records system events using systemd-journald.
+6. A systemd service forwards new journal entries to a JSON file.
+7. The CloudWatch Agent collects both application and system log files.
+8. CloudWatch Logs stores the collected events in their respective log groups.
+
+**Implementation status:** EC2 monitoring, the CPU alarm configuration, SNS email subscription, and centralized application and system log collection were implemented. Both CloudWatch log groups were verified. Actual alarm email delivery remains to be tested.

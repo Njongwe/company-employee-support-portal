@@ -136,3 +136,192 @@ curl -I http://localhost:5001/
 The response should also identify Gunicorn as the server.
 
 **Lesson:** Check container status, application logs, port configuration, and HTTP response when troubleshooting application availability.
+
+## 11. AWS CloudWatch Monitoring and Logging Issues
+
+### Problem 1: CloudWatch Agent Is Not Running
+
+**Problem:** The CloudWatch Agent may fail to start or may stop unexpectedly on the EC2 server.
+
+**Troubleshooting commands:**
+
+Check the agent service:
+
+```bash
+sudo systemctl status amazon-cloudwatch-agent
+```
+
+Check the agent configuration status:
+
+```bash
+sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
+```
+
+View recent service messages:
+
+```bash
+sudo journalctl -u amazon-cloudwatch-agent -n 50 --no-pager
+```
+
+**Solution:** Check whether the configuration file exists, validate the JSON configuration, and reload it if necessary.
+
+Validate the JSON file:
+
+```bash
+sudo python3 -m json.tool /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+```
+
+Reload the configuration:
+
+```bash
+sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+-a fetch-config \
+-m ec2 \
+-c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json \
+-s
+```
+
+**Lesson:** The CloudWatch Agent needs a valid configuration file and the correct IAM permissions before it can collect and send logs.
+
+### Problem 2: Application Logs Are Not Appearing in CloudWatch
+
+**Problem:** Docker application logs may not appear in the CloudWatch application log group.
+
+**Troubleshooting commands:**
+
+Check whether the Docker container is running:
+
+```bash
+sudo docker ps
+```
+
+Inspect the container logs:
+
+```bash
+sudo docker logs employee-support-portal
+```
+
+Check whether the Docker log file exists:
+
+```bash
+sudo ls -lh /var/lib/docker/containers/
+```
+
+Check the CloudWatch Agent status:
+
+```bash
+sudo systemctl status amazon-cloudwatch-agent
+```
+
+**Solution:** Confirm that the Docker log file path in the CloudWatch Agent JSON configuration matches the actual container log file.
+
+Also check that the EC2 IAM role has the `CloudWatchAgentServerPolicy` policy attached.
+
+**Lesson:** CloudWatch cannot collect application logs if the configured log file path is incorrect or the agent cannot read the file.
+
+### Problem 3: System Logs Are Not Appearing in CloudWatch
+
+**Problem:** Amazon Linux system journal entries may not reach the CloudWatch system log group.
+
+**Troubleshooting commands:**
+
+Check the system journal service:
+
+```bash
+sudo systemctl status systemd-journald
+```
+
+Check the journal forwarding service:
+
+```bash
+sudo systemctl status employee-support-portal-journal.service
+```
+
+View recent forwarding service messages:
+
+```bash
+sudo journalctl -u employee-support-portal-journal.service -n 30 --no-pager
+```
+
+Check the generated system log file:
+
+```bash
+sudo ls -lh /var/log/employee-support-portal/system.json
+```
+
+Inspect recent system log entries:
+
+```bash
+sudo tail -n 10 /var/log/employee-support-portal/system.json
+```
+
+**Solution:** Confirm that the forwarding service is running and that the system JSON file contains journal entries. Then verify that the CloudWatch Agent is configured to collect that file.
+
+**Lesson:** Amazon Linux 2023 uses systemd-journald for system logs. A forwarding service can make those records available as a file for CloudWatch Agent collection.
+
+### Problem 4: CloudWatch Agent Has IAM Permission Problems
+
+**Problem:** The CloudWatch Agent may be unable to create log streams or send log events to CloudWatch Logs.
+
+**Solution:** Check the IAM role attached to the EC2 instance.
+
+The role used in this project is:
+
+`employee-support-portal-ec2-ecr-role`
+
+The role should have the AWS managed policy:
+
+`CloudWatchAgentServerPolicy`
+
+This policy provides the permissions needed by the agent to publish logs to CloudWatch.
+
+**Lesson:** AWS services need the correct IAM permissions to communicate with other AWS services.
+
+### Problem 5: CloudWatch CPU Alarm Shows Insufficient Data
+
+**Problem:** The CPU alarm may display `Insufficient data` instead of `OK` or `In alarm`.
+
+**Possible causes:**
+- The EC2 instance is stopped.
+- CloudWatch has not received enough metric data.
+- The alarm has not yet evaluated the required datapoints.
+
+**Solution:** Check whether the EC2 instance is running and whether CloudWatch is receiving CPU utilization metrics for the correct instance.
+
+The alarm configured in this project is:
+
+`employee-support-portal-high-cpu`
+
+Its metric is `CPUUtilization`, with an average threshold greater than 80% over a five-minute period.
+
+**Lesson:** An alarm needs metric datapoints before it can evaluate whether a threshold has been exceeded. `Insufficient data` does not automatically mean the alarm configuration is incorrect.
+
+### Problem 6: CloudWatch Logs Are Not Showing Recent Events
+
+**Problem:** A CloudWatch log group may contain older events but no recent events.
+
+**Troubleshooting steps:**
+
+1. Confirm that the EC2 instance is running.
+2. Check that the CloudWatch Agent is running.
+3. Check that the application or system log file is receiving new entries.
+4. Confirm that the configured file path and log group names are correct.
+5. Check the CloudWatch Agent service messages for errors.
+6. Refresh the CloudWatch log stream and check its latest event timestamps.
+
+**Lesson:** Existing historical log events do not necessarily prove that new events are being collected. Always verify recent timestamps and generate a new test event when appropriate.
+
+### What I Learned
+
+Through CloudWatch troubleshooting, I learned how to:
+
+- Check the status of the CloudWatch Agent.
+- Validate JSON configuration files.
+- Inspect systemd service logs.
+- Troubleshoot Docker log collection.
+- Troubleshoot system journal forwarding.
+- Understand the role of IAM permissions.
+- Investigate CloudWatch alarm states.
+- Distinguish historical log events from newly collected events.
+
+These troubleshooting steps help identify whether a logging problem comes from the application, the operating system, the CloudWatch Agent, or AWS permissions.

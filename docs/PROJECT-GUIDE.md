@@ -273,3 +273,126 @@ Through this implementation, I learned how to:
 - Preserve application data when replacing containers.
 
 **Implementation status:** Gunicorn was successfully tested locally inside Docker. Deployment of the Gunicorn image to AWS EC2 remains a separate step.
+
+## 13. AWS CloudWatch Monitoring and Centralized Logging
+
+I used Amazon CloudWatch to monitor the EC2 server and collect application and operating system logs in one central location.
+
+This helped me understand how DevOps engineers monitor applications, identify problems, and investigate server activity.
+
+### 13.1 EC2 Monitoring
+
+I used Amazon CloudWatch to monitor the EC2 instance running the Employee Support Portal.
+
+I reviewed EC2 metrics, including CPU utilization, network activity, and instance status checks.
+
+I also created a CloudWatch alarm to monitor high CPU utilization.
+
+### 13.2 High CPU Alarm and Email Notifications
+
+I created a CloudWatch alarm with the following configuration:
+
+| Setting | Configuration |
+|---|---|
+| Alarm name | `employee-support-portal-high-cpu` |
+| Metric | `CPUUtilization` |
+| Instance | `employee-support-portal-server` |
+| Statistic | Average |
+| Evaluation period | 5 minutes |
+| Threshold | CPU utilization greater than 80% |
+| Notification service | Amazon SNS |
+
+I created an SNS topic named `employee-support-portal-alerts` and configured an email subscription.
+
+The email subscription was confirmed. The alarm was configured to send a notification through SNS when the CPU utilization threshold is exceeded.
+
+**Verification note:** The alarm was initially in the `Insufficient data` state because the EC2 instance was stopped when the alarm was created. The alarm configuration and email subscription were completed, but actual alarm email delivery still needs to be tested.
+
+### 13.3 Installing the CloudWatch Agent
+
+I installed the Amazon CloudWatch Agent on the Amazon Linux 2023 EC2 server.
+
+I also attached the AWS managed policy `CloudWatchAgentServerPolicy` to the EC2 IAM role so that the agent could send log events to CloudWatch Logs.
+
+The agent was configured using the following configuration file:
+
+`/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json`
+
+I validated the JSON configuration and started the CloudWatch Agent as a system service.
+
+### 13.4 Application Log Collection
+
+I configured the CloudWatch Agent to collect Docker container logs from the EC2 server.
+
+The Docker log file is located at:
+
+`/var/lib/docker/containers/`
+
+I created the following CloudWatch log group:
+
+`/employee-support-portal/application`
+
+The log group has a retention period of 14 days.
+
+I verified that application logs were available in CloudWatch, including:
+
+- Database initialization messages.
+- Flask application startup messages.
+- Application server messages.
+- HTTP requests and response status codes.
+- Application errors and other container output.
+
+At this stage, the EC2 deployment was still using Flask's development server. Gunicorn had been tested locally but had not yet been deployed to EC2.
+
+### 13.5 Operating System Log Collection
+
+Amazon Linux 2023 uses `systemd-journald` to manage system logs.
+
+I configured a small systemd service to forward new system journal entries into a JSON log file:
+
+`/var/log/employee-support-portal/system.json`
+
+The forwarding script is:
+
+`/usr/local/bin/employee-support-portal-journal.sh`
+
+The systemd service is:
+
+`employee-support-portal-journal.service`
+
+I configured the CloudWatch Agent to collect this JSON log file and send it to the following CloudWatch log group:
+
+`/employee-support-portal/system`
+
+The log group has a retention period of 14 days.
+
+I verified that operating system log events were successfully appearing in CloudWatch.
+
+### 13.6 Centralized Logging Architecture
+
+The logging architecture works as follows:
+
+1. The Docker container produces application logs.
+2. Amazon Linux records operating system activity through `systemd-journald`.
+3. A systemd forwarding service writes journal entries to a JSON file.
+4. The CloudWatch Agent collects both log files.
+5. The agent sends the logs to Amazon CloudWatch Logs.
+6. I can inspect application and system activity from the AWS Console.
+
+### 13.7 What I Learned
+
+Through this implementation, I learned how to:
+
+- Monitor EC2 resources using Amazon CloudWatch metrics.
+- Create a CPU utilization alarm.
+- Configure Amazon SNS email notifications.
+- Install and configure the CloudWatch Agent.
+- Attach the required IAM permissions to an EC2 role.
+- Collect Docker application logs centrally.
+- Collect Amazon Linux system journal logs.
+- Configure CloudWatch log retention.
+- Investigate application and server activity using centralized logs.
+
+This implementation gave me practical experience with AWS monitoring, alert configuration, and centralized logging.
+
+**Implementation status:** CloudWatch monitoring and centralized log collection were configured. Both application and system log groups were verified. Actual alarm email delivery and a fresh CPU alarm test remain outstanding.
