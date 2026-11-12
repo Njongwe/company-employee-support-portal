@@ -62,7 +62,12 @@ jobs:
           aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$ECR_REGISTRY"
           docker pull "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
           docker rm -f employee-support-portal || true
-          docker run -d --restart unless-stopped --name employee-support-portal -p 80:5001 "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          docker run -d \
+            --restart unless-stopped \
+            --name employee-support-portal \
+            -p 80:5001 \
+            -v employee-support-data:/app/database \
+            "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
           sleep 5
           curl --fail --retry 15 --retry-delay 3 --retry-connrefused http://localhost/
           docker ps
