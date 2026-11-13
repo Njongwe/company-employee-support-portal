@@ -396,3 +396,170 @@ Through this implementation, I learned how to:
 This implementation gave me practical experience with AWS monitoring, alert configuration, and centralized logging.
 
 **Implementation status:** CloudWatch monitoring and centralized log collection were configured. Both application and system log groups were verified. Actual alarm email delivery and a fresh CPU alarm test remain outstanding.
+
+## Stage 10D: Gunicorn Production Deployment and Persistent Database Storage
+
+### 1. Objective
+
+Deploy the Flask Employee Support Portal using Gunicorn as the production application server and configure persistent database storage using a Docker named volume.
+
+The objective is to ensure that application updates and container replacement do not delete existing employee support requests.
+
+### 2. Gunicorn Production Application Server
+
+Gunicorn is used to run the Flask application in production instead of Flask's built-in development server.
+
+The Dockerfile contains:
+
+```dockerfile
+CMD ["sh", "-c", "python init_db.py && gunicorn --bind 0.0.0.0:5001 --workers 2 app:app"]
+```
+
+Explanation:
+
+- `python init_db.py`: Initializes the SQLite database and creates the required table if it does not exist.
+- `gunicorn`: Starts the production application server.
+- `--bind 0.0.0.0:5001`: Makes Gunicorn listen on port 5001 inside the container.
+- `--workers 2`: Starts two worker processes to handle incoming application requests.
+- `app:app`: Identifies the Flask application.
+
+The Gunicorn master process manages the workers. Each worker handles application requests independently.
+
+### 3. Configure Persistent Database Storage
+
+The application database is located at:
+
+`/app/database/support.db`
+
+A Docker named volume called `employee-support-data` stores the database independently of the application container.
+
+The volume is connected using:
+
+```bash
+-v employee-support-data:/app/database
+```
+
+This ensures that replacing the application container does not automatically delete the database records.
+
+### 4. Update the CI/CD Deployment Configuration
+
+The deployment commands are configured in:
+
+`.github/workflows/ci.yml`
+
+The Docker deployment command includes:
+
+```bash
+docker run -d \
+  --restart unless-stopped \
+  --name employee-support-portal \
+  -p 80:5001 \
+  -v employee-support-data:/app/database \
+  "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+```
+
+Explanation:
+
+- `-d`: Runs the container in the background.
+- `--restart unless-stopped`: Automatically restarts the container unless it is deliberately stopped.
+- `--name`: Assigns a name to the container.
+- `-p 80:5001`: Maps EC2 port 80 to container port 5001.
+- `-v`: Connects the existing Docker named volume to the application's database directory.
+- `$IMAGE_TAG`: Identifies the Docker image version being deployed.
+
+### 5. Deploy Through GitHub Actions
+
+The deployment workflow follows these steps:
+
+1. A code change is pushed to the GitHub `main` branch.
+2. GitHub Actions checks out the repository.
+3. Python dependencies are installed and automated tests are executed.
+4. The Docker image is built.
+5. The image is pushed to Amazon ECR.
+6. GitHub Actions uses AWS Systems Manager to send deployment commands to EC2.
+7. EC2 pulls the new image.
+8. Docker replaces the previous application container.
+9. The new container reconnects to the existing `employee-support-data` volume.
+10. The deployment workflow checks the application HTTP endpoint.
+
+### 6. Stage 10D Verification and Testing
+
+The following commands were used to verify the deployment.
+
+**Check running containers:**
+
+```bash
+sudo docker ps
+```
+
+**View application logs:**
+
+```bash
+sudo docker logs employee-support-portal
+```
+
+**Check the application homepage from EC2:**
+
+```bash
+curl -i http://localhost/
+```
+
+Expected result: `HTTP/1.1 200 OK`.
+
+**Test the application submission endpoint:**
+
+```bash
+curl -i -X POST http://localhost/submit \
+  -d "name=DevOps Test 2" \
+  -d "category=Computer Problem" \
+  -d "problem=Testing the application submission endpoint after deployment"
+```
+
+Expected result: A support request confirmation page.
+
+**Verify database records:**
+
+```bash
+sudo docker exec employee-support-portal python -c "import sqlite3; db=sqlite3.connect('file:/app/database/support.db?mode=ro', uri=True); print('Total support requests:', db.execute('SELECT COUNT(*) FROM support_requests').fetchone()[0]); [print(row) for row in db.execute('SELECT id, name, category FROM support_requests ORDER BY id')]; db.close()"
+```
+
+### 7. Troubleshooting: SQLite Required Fields
+
+During testing, an SQLite error occurred:
+
+```text
+sqlite3.IntegrityError: NOT NULL constraint failed: support_requests.problem
+```
+
+The problem was that the test INSERT statement omitted the required `problem` column.
+
+The database table was inspected using:
+
+```sql
+PRAGMA table_info(support_requests);
+```
+
+This identified the required fields:
+
+- `name`
+- `category`
+- `problem`
+
+The test was corrected by providing all three required fields.
+
+### 8. Results and Lessons Learned
+
+Through this implementation, I learned how to:
+
+- Deploy a Flask application using Gunicorn.
+- Configure two Gunicorn worker processes.
+- Integrate persistent Docker named volumes into an automated deployment.
+- Deploy updated Docker images from Amazon ECR.
+- Automate EC2 deployments using GitHub Actions and AWS Systems Manager.
+- Test HTTP endpoints using curl.
+- Inspect application database records using Python SQLite.
+- Preserve application data across container restarts.
+- Preserve application data after completely removing and replacing a Docker container.
+- Troubleshoot SQLite database constraint errors.
+
+**Implementation status:** Gunicorn production deployment, automated deployment, HTTP endpoint testing, database writes, and persistent database storage were successfully verified. Browser-based form submission remains untested from the work network because of its Wi-Fi restriction; the application submission endpoint was successfully tested using curl.

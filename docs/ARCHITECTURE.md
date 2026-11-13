@@ -178,3 +178,57 @@ I created two CloudWatch log groups:
 8. CloudWatch Logs stores the collected events in their respective log groups.
 
 **Implementation status:** EC2 monitoring, the CPU alarm configuration, SNS email subscription, and centralized application and system log collection were implemented. Both CloudWatch log groups were verified. Actual alarm email delivery remains to be tested.
+
+## Production Application Server and Persistent Database Storage
+
+### Gunicorn Production Server
+
+The Flask application runs in production using Gunicorn instead of Flask's built-in development server.
+
+Gunicorn listens on `0.0.0.0:5001` inside the Docker container and uses two synchronous worker processes.
+
+- **Gunicorn master process:** Manages the worker processes.
+- **Worker 1:** Handles incoming application requests.
+- **Worker 2:** Handles incoming application requests.
+
+The two workers allow the application to handle multiple incoming requests concurrently. The number of workers should be selected based on available CPU, memory, and application workload.
+
+### Persistent Database Storage
+
+The application uses SQLite to store employee support requests in:
+
+`/app/database/support.db`
+
+A Docker named volume called `employee-support-data` is mounted at `/app/database` inside the application container.
+
+This separates database storage from the application container.
+
+**Docker volume configuration:**
+
+```bash
+-v employee-support-data:/app/database
+```
+
+### Deployment and Data Persistence Flow
+
+1. GitHub Actions builds and pushes the application Docker image to Amazon ECR.
+2. AWS Systems Manager sends deployment commands to the EC2 instance.
+3. Docker removes the previous application container.
+4. Docker starts a new container using the updated image.
+5. The existing `employee-support-data` named volume is mounted into the new container.
+6. The application initializes the database using `init_db.py`.
+7. Existing employee support requests remain available after container replacement.
+
+### Implementation Verification
+
+The following tests were successfully completed:
+
+- Gunicorn started successfully with two workers.
+- The application returned HTTP `200 OK`.
+- The `/submit` endpoint accepted POST requests.
+- New support requests were saved in SQLite.
+- Database records survived a container restart.
+- Database records survived complete container removal and replacement.
+- The newly created container successfully reused the existing named volume.
+
+**Implementation status:** Gunicorn production deployment and persistent SQLite storage were implemented and verified through the GitHub Actions deployment pipeline and EC2 testing.

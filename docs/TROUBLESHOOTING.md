@@ -325,3 +325,187 @@ Through CloudWatch troubleshooting, I learned how to:
 - Distinguish historical log events from newly collected events.
 
 These troubleshooting steps help identify whether a logging problem comes from the application, the operating system, the CloudWatch Agent, or AWS permissions.
+
+## Stage 10D: Gunicorn, Docker Volume, and Database Troubleshooting
+
+### 1. SQLite NOT NULL Constraint Error
+
+**Problem encountered:**
+
+During a database insertion test, SQLite returned:
+
+```text
+sqlite3.IntegrityError: NOT NULL constraint failed: support_requests.problem
+```
+
+**Cause:**
+
+The test SQL statement attempted to insert a support request without providing a value for the required `problem` column.
+
+**Investigation:**
+
+The database table structure was inspected using:
+
+```bash
+sudo docker exec employee-support-portal python -c "import sqlite3; db=sqlite3.connect('/app/database/support.db'); [print(row) for row in db.execute('PRAGMA table_info(support_requests)')]; db.close()"
+```
+
+The inspection confirmed that `name`, `category`, and `problem` are required fields.
+
+**Solution:**
+
+The INSERT statement was corrected to provide all required fields:
+
+```python
+db.execute(
+    "INSERT INTO support_requests (name, category, problem) VALUES (?, ?, ?)",
+    ('DevOps Test', 'Application Testing', 'Testing database persistence')
+)
+db.commit()
+```
+
+The corrected insertion succeeded.
+
+### 2. Docker Container Has No `ps` Command
+
+**Problem encountered:**
+
+Running:
+
+```bash
+sudo docker exec employee-support-portal ps aux
+```
+
+returned:
+
+```text
+exec: "ps": executable file not found in $PATH
+```
+
+**Cause:**
+
+The application uses a slim Python Docker image that does not include every Linux command-line utility.
+
+**Solution:**
+
+Instead of installing additional packages, Docker logs were inspected:
+
+```bash
+sudo docker logs employee-support-portal
+```
+
+This confirmed that Gunicorn started successfully and that two worker processes were running.
+
+### 3. Verifying Database Persistence After Container Restart
+
+**Objective:**
+
+Confirm that employee support requests remain available after restarting the application container.
+
+**Command:**
+
+```bash
+sudo docker restart employee-support-portal
+```
+
+The database was then inspected using Python SQLite in read-only mode.
+
+**Result:**
+
+All four records remained available after the restart.
+
+### 4. Verifying Database Persistence After Container Replacement
+
+**Objective:**
+
+Confirm that database records survive the complete removal and replacement of the application container.
+
+**Steps performed:**
+
+Remove the existing container:
+
+```bash
+sudo docker rm -f employee-support-portal
+```
+
+Start a new container using the existing named volume:
+
+```bash
+sudo docker run -d \
+  --restart unless-stopped \
+  --name employee-support-portal \
+  -p 80:5001 \
+  -v employee-support-data:/app/database \
+  145837567819.dkr.ecr.us-east-1.amazonaws.com/employee-support-portal:7ef776180d947ff206f05755a3fb05f3e417ebee
+```
+
+Verify the database records:
+
+```bash
+sudo docker exec employee-support-portal python -c "import sqlite3; db=sqlite3.connect('file:/app/database/support.db?mode=ro', uri=True); print('Total support requests:', db.execute('SELECT COUNT(*) FROM support_requests').fetchone()[0]); db.close()"
+```
+
+**Result:**
+
+All four records survived complete container replacement.
+
+**Important lesson:** Removing a Docker container does not automatically delete a separately managed named volume. Reusing the same named volume allows the new container to access the existing database.
+
+### 5. Verifying Gunicorn and HTTP Responses
+
+**Objective:**
+
+Confirm that the newly created container is serving the application through Gunicorn.
+
+**Command:**
+
+```bash
+curl -i http://localhost/
+```
+
+**Expected result:**
+
+```text
+HTTP/1.1 200 OK
+Server: gunicorn
+```
+
+The successful response confirmed that Gunicorn was serving the application.
+
+### 6. Testing the Application Submission Endpoint
+
+**Objective:**
+
+Verify that the Flask `/submit` route accepts POST requests after deployment.
+
+**Command:**
+
+```bash
+curl -i -X POST http://localhost/submit \
+  -d "name=DevOps Test 2" \
+  -d "category=Computer Problem" \
+  -d "problem=Testing the application submission endpoint after deployment"
+```
+
+**Result:**
+
+The application returned HTTP 200 OK and displayed a support request confirmation page.
+
+The database was subsequently checked and showed that the submitted requests had been saved.
+
+### What I Learned
+
+Through Stage 10D troubleshooting, I learned how to:
+
+- Investigate SQLite database constraint errors.
+- Inspect SQLite table structures using `PRAGMA table_info`.
+- Understand why slim Docker images may not contain utilities such as `ps`.
+- Inspect application startup using Docker logs.
+- Test HTTP endpoints using curl.
+- Test application POST requests without using a browser.
+- Verify database persistence after container restarts.
+- Verify database persistence after complete container replacement.
+- Reconnect an existing Docker named volume to a new container.
+- Confirm that Gunicorn is serving the deployed Flask application.
+
+**Implementation status:** Gunicorn deployment, application HTTP testing, database writes, and persistent storage were successfully verified. Browser-based form submission from the workplace network remains untested because of the Wi-Fi restriction.
