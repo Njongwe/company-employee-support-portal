@@ -46,3 +46,6 @@ database/*.db
 docs/INTERVIEW-PREP.md
 
 .vscode/
+
+# Private master DevOps learning roadmap
+docs/PROJECT-ROADMAP.md
