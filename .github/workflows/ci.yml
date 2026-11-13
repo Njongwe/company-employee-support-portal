@@ -69,7 +69,7 @@ jobs:
             -v employee-support-data:/app/database \
             "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
           sleep 5
-          curl --fail --retry 15 --retry-delay 3 --retry-connrefused http://localhost/
+          curl --fail --retry 15 --retry-delay 3 --retry-connrefused http://127.0.0.1:5001/
           docker ps
           EOF
           )
