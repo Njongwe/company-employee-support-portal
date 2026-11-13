@@ -65,7 +65,7 @@ jobs:
           docker run -d \
             --restart unless-stopped \
             --name employee-support-portal \
-            -p 80:5001 \
+            -p 127.0.0.1:5001:5001 \
             -v employee-support-data:/app/database \
             "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
           sleep 5
