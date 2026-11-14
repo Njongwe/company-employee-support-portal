@@ -232,3 +232,140 @@ The following tests were successfully completed:
 - The newly created container successfully reused the existing named volume.
 
 **Implementation status:** Gunicorn production deployment and persistent SQLite storage were implemented and verified through the GitHub Actions deployment pipeline and EC2 testing.
+
+## 6. Application Security and HTTPS Architecture
+
+I implemented Caddy as a reverse proxy in front of the Employee Support Portal to provide secure HTTPS access.
+
+Caddy receives incoming web requests, manages HTTPS certificates automatically, and forwards requests to the Gunicorn application server running inside the EC2 instance.
+
+### HTTPS Architecture Diagram
+
+```mermaid
+flowchart TD
+    A[Employee Browser] --> B[Domain DNS]
+    B --> C[EC2 Public IP]
+    C --> D[Caddy Reverse Proxy]
+    D --> E[Gunicorn on 127.0.0.1:5001]
+    E --> F[Flask Application]
+    F --> G[SQLite Database]
+    G --> H[Docker Persistent Volume]
+    
+    D --> I[Let's Encrypt]
+    I --> J[SSL/TLS Certificate]
+```
+
+### Caddy Components and Their Responsibilities
+
+| Component | Responsibility |
+|---|---|
+| Caddy | Receives public web requests and manages HTTPS. |
+| Reverse Proxy | Forwards requests to the internal Gunicorn server. |
+| Let's Encrypt | Issues trusted SSL/TLS certificates. |
+| DNS | Resolves the domain names to the EC2 public IP address. |
+| Gunicorn | Runs the Flask application using production workers. |
+| Flask | Handles application requests. |
+
+### Caddy Configuration
+
+Caddy configuration file:
+
+`/etc/caddy/Caddyfile`
+
+Configuration:
+
+```caddyfile
+njongwe.solutions, www.njongwe.solutions {
+    reverse_proxy 127.0.0.1:5001
+}
+```
+
+Both domain names forward requests to Gunicorn on the EC2 instance's local port 5001.
+
+### HTTPS Request Flow
+
+1. A user opens `https://njongwe.solutions` in a browser.
+2. DNS resolves the domain name to the EC2 public IP address.
+3. The browser connects to Caddy through HTTPS on port 443.
+4. Caddy presents its trusted TLS certificate.
+5. Caddy forwards the request to Gunicorn at `127.0.0.1:5001`.
+6. Gunicorn passes the request to the Flask application.
+7. Flask processes the request and returns a response.
+8. Caddy sends the response back to the user's browser over HTTPS.
+
+### HTTP-to-HTTPS Redirection
+
+Caddy automatically redirects HTTP requests to HTTPS.
+
+For example:
+
+`http://njongwe.solutions`
+
+redirects to:
+
+`https://njongwe.solutions/`
+
+This helps ensure that browser communication uses an encrypted HTTPS connection.
+
+### DNS Configuration
+
+The domain is registered with GoDaddy.
+
+| DNS Record | Name | Destination |
+|---|---|---|
+| A | @ | EC2 public IPv4 address |
+| CNAME | www | njongwe.solutions |
+
+The EC2 instance currently uses an automatically assigned public IPv4 address. If that address changes after stopping and starting the instance, the DNS A record must be updated.
+
+### Network Security
+
+The EC2 security group allows the following inbound traffic:
+
+| Port | Protocol | Purpose |
+|---|---|---|
+| 80 | TCP | HTTP traffic and HTTPS redirection |
+| 443 | TCP | Secure HTTPS traffic |
+| 22 | TCP | SSH access for learning and administration |
+
+The application itself is bound to `127.0.0.1:5001` on the EC2 host. Public users access it through Caddy rather than directly through port 5001.
+
+SSH port 22 remains open to `0.0.0.0/0` for the current learning exercise. Restricting SSH to a trusted IP address or using SSM without public SSH access is a future security improvement.
+
+### Caddy Service Management
+
+Caddy runs as a systemd service using a dedicated Linux system user.
+
+Useful commands:
+
+```bash
+sudo systemctl status caddy
+sudo systemctl start caddy
+sudo systemctl stop caddy
+sudo systemctl restart caddy
+sudo systemctl enable caddy
+```
+
+Caddy is enabled to start automatically when the EC2 server boots.
+
+### HTTPS Verification
+
+The following tests were completed successfully:
+
+- Both `njongwe.solutions` and `www.njongwe.solutions` opened successfully in a browser.
+- HTTPS connections were established successfully.
+- The Let's Encrypt certificate was verified.
+- The application returned HTTP `200 OK` over HTTPS.
+- HTTP requests returned `308 Permanent Redirect` to HTTPS.
+- Caddy successfully forwarded requests to Gunicorn.
+
+**Implementation status:** Caddy reverse proxy, DNS configuration, HTTPS certificates, HTTP-to-HTTPS redirection, and secure browser access were implemented and verified.
+
+### Security Learning: SSH and AWS Systems Manager
+
+Two remote access methods were used during this project:
+
+- **SSH:** Connects to the EC2 Linux server using SSH over port 22.
+- **AWS Systems Manager Session Manager:** Provides browser-based or supported terminal access without requiring an inbound SSH connection.
+
+Both methods were practiced. SSH access remains available for learning, while SSM provides an alternative remote administration method.

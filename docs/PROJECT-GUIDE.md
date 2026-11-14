@@ -563,3 +563,240 @@ Through this implementation, I learned how to:
 - Troubleshoot SQLite database constraint errors.
 
 **Implementation status:** Gunicorn production deployment, automated deployment, HTTP endpoint testing, database writes, and persistent database storage were successfully verified. Browser-based form submission remains untested from the work network because of its Wi-Fi restriction; the application submission endpoint was successfully tested using curl.
+
+## Stage 11: Application Security and HTTPS
+
+### 1. Stage Objective
+
+Configure Caddy as a reverse proxy to provide secure HTTPS access to the Employee Support Portal.
+
+Caddy receives public web traffic and forwards requests to Gunicorn running locally on the EC2 server.
+
+### 2. Caddy Installation
+
+We installed Caddy on the Amazon Linux 2023 EC2 instance using its official Linux binary.
+
+Installed location:
+
+```text
+/usr/bin/caddy
+```
+
+Check the version:
+
+```bash
+caddy version
+```
+
+### 3. Create a Dedicated Caddy User
+
+Run on the EC2 server:
+
+```bash
+sudo useradd --system --home-dir /var/lib/caddy --create-home --shell /usr/sbin/nologin caddy
+```
+
+Verify:
+
+```bash
+id caddy
+```
+
+Create and configure the Caddy directory:
+
+```bash
+sudo mkdir -p /etc/caddy
+sudo chown root:caddy /etc/caddy
+sudo chmod 750 /etc/caddy
+```
+
+### 4. Configure the Caddyfile
+
+Open the configuration file:
+
+```bash
+sudo nano /etc/caddy/Caddyfile
+```
+
+Add:
+
+```caddyfile
+njongwe.solutions, www.njongwe.solutions {
+    reverse_proxy 127.0.0.1:5001
+}
+```
+
+Save the file.
+
+Validate the configuration:
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile
+```
+
+Expected result:
+
+```text
+Valid configuration
+```
+
+### 5. Configure Caddy as a systemd Service
+
+Create the service file:
+
+```bash
+sudo nano /etc/systemd/system/caddy.service
+```
+
+Service configuration:
+
+```ini
+[Unit]
+Description=Caddy Web Server
+Documentation=https://caddyserver.com/docs/
+After=network.target
+
+[Service]
+User=caddy
+Group=caddy
+ExecStart=/usr/bin/caddy run --environ --config /etc/caddy/Caddyfile
+ExecReload=/usr/bin/caddy reload --config /etc/caddy/Caddyfile
+TimeoutStopSec=5s
+LimitNOFILE=1048576
+PrivateTmp=true
+ProtectSystem=full
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Reload systemd:
+
+```bash
+sudo systemctl daemon-reload
+```
+
+Enable Caddy at boot:
+
+```bash
+sudo systemctl enable caddy
+```
+
+Start Caddy:
+
+```bash
+sudo systemctl start caddy
+```
+
+Check the service:
+
+```bash
+sudo systemctl status caddy
+```
+
+### 6. Configure DNS
+
+In the GoDaddy DNS management page, configure:
+
+| Record | Name | Value |
+|---|---|---|
+| A | @ | Current EC2 public IPv4 address |
+| CNAME | www | njongwe.solutions |
+
+Important: The EC2 public IPv4 address can change after stopping and starting the instance. Check the current address before updating DNS.
+
+Verify DNS from EC2:
+
+```bash
+getent ahostsv4 njongwe.solutions
+getent ahostsv4 www.njongwe.solutions
+```
+
+Both names should resolve to the current EC2 public IP address.
+
+### 7. Configure the EC2 Security Group
+
+Allow these inbound rules:
+
+| Port | Protocol | Source | Purpose |
+|---|---|---|---|
+| 80 | TCP | 0.0.0.0/0 | HTTP and HTTPS redirection |
+| 443 | TCP | 0.0.0.0/0 | HTTPS |
+| 22 | TCP | 0.0.0.0/0 | SSH learning access |
+
+The SSH rule was intentionally left unchanged during this stage.
+
+The application itself listens on the EC2 host's local address `127.0.0.1:5001`. Public users should access it through Caddy.
+
+### 8. Verify HTTPS
+
+Test the main domain:
+
+```bash
+curl -Iv https://njongwe.solutions
+```
+
+Test the www domain:
+
+```bash
+curl -Iv https://www.njongwe.solutions
+```
+
+Test HTTP redirection:
+
+```bash
+curl -I http://njongwe.solutions
+```
+
+Expected redirect:
+
+```text
+HTTP/1.1 308 Permanent Redirect
+Location: https://njongwe.solutions/
+```
+
+Open both addresses in a browser:
+
+```text
+https://njongwe.solutions
+https://www.njongwe.solutions
+```
+
+### 9. Manage and Troubleshoot Caddy
+
+Check service status:
+
+```bash
+sudo systemctl status caddy
+```
+
+Restart Caddy:
+
+```bash
+sudo systemctl restart caddy
+```
+
+View recent Caddy logs:
+
+```bash
+sudo journalctl -u caddy --since "15 minutes ago" --no-pager -l
+```
+
+Validate configuration after changes:
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile
+```
+
+### 10. SSH and SSM Remote Access
+
+We practiced two methods of accessing the EC2 server:
+
+- SSH connects to the Linux server through port 22.
+- AWS Systems Manager Session Manager provides remote terminal access without requiring inbound SSH access.
+
+We retained the SSH inbound rule for learning purposes. Restricting SSH to a trusted IP address or using SSM without public SSH access is a future security improvement.
+
+**Stage 11 result:** Caddy was configured as a reverse proxy, Let's Encrypt certificates were obtained, HTTPS was verified, HTTP redirection worked, and both domain names opened successfully in a browser.

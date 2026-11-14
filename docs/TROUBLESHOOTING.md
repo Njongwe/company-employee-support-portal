@@ -509,3 +509,46 @@ Through Stage 10D troubleshooting, I learned how to:
 - Confirm that Gunicorn is serving the deployed Flask application.
 
 **Implementation status:** Gunicorn deployment, application HTTP testing, database writes, and persistent storage were successfully verified. Browser-based form submission from the workplace network remains untested because of the Wi-Fi restriction.
+
+## Stage 11: Caddy, DNS and HTTPS Troubleshooting
+
+### Problem 1: Caddy Package Was Not Available Through DNF
+
+**What happened:**
+
+The Caddy package repository was configured, but it returned empty package metadata.
+
+When we attempted to install Caddy using DNF, the package could not be found.
+
+**Cause:**
+
+The repository did not provide the expected package information.
+
+**Solution:**
+
+We downloaded the official Caddy Linux binary and installed it manually.
+
+Installed location:
+
+```text
+/usr/bin/caddy
+```
+
+Verify the installation:
+
+```bash
+caddy version
+```
+
+**Lesson learned:**
+
+When a software repository fails, check the official installation alternatives instead of repeatedly attempting the same failed installation.
+
+---
+
+### Problem 2: Let's Encrypt Could Not Issue the HTTPS Certificate
+
+**What happened:**
+
+Caddy initially failed to obtain HTTPS certificates from Let's Encrypt.
+
