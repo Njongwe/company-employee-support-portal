@@ -552,3 +552,64 @@ When a software repository fails, check the official installation alternatives i
 
 Caddy initially failed to obtain HTTPS certificates from Let's Encrypt.
 
+## Stage 12 — Database Backup and Restoration Troubleshooting
+
+### 1. Backup File Not Created
+
+**Problem:** The backup command finishes, but `support-backup.db` does not appear.
+
+**Check:**
+
+```bash
+sudo ls -lh /opt/employee-support-backups/
+```
+
+**Possible causes:**
+- The backup directory does not exist.
+- The Docker volume name is incorrect.
+- The source database file cannot be accessed.
+- The temporary container encountered an error.
+
+### 2. Permission Denied
+
+**Problem:** Docker cannot write the backup file.
+
+**Solution:** Run the Docker command with `sudo` and verify that the EC2 backup directory exists.
+
+### 3. Backup Contains Fewer Records Than Expected
+
+**Problem:** The backup record count does not match the original database.
+
+**Check:** Compare the original and backup record counts using SQLite.
+
+Remember that the backup is a snapshot. New employee requests submitted after the backup was created will not automatically appear in that backup.
+
+### 4. Restoration Fails
+
+**Problem:** The restored database is not created.
+
+**Check:**
+- Confirm that `support-backup.db` exists.
+- Confirm that the backup directory is mounted at `/backup`.
+- Confirm that the restoration directory is mounted at `/restore`.
+- Check the Docker command output for errors.
+
+### 5. Backup and Restore Directories Are Confused
+
+**Problem:** A command cannot find a file because the wrong path was used.
+
+**Remember:**
+
+- Original database: `/var/lib/docker/volumes/employee-support-data/_data/support.db`
+- Backup database: `/opt/employee-support-backups/support-backup.db`
+- Restored database: `/opt/employee-support-restore-test/support.db`
+
+These are separate files in separate locations.
+
+### 6. Important Disaster Recovery Warning
+
+The original, backup and restored databases are currently stored on the same EC2 server.
+
+If the EC2 server or its underlying storage fails, all three copies could be lost.
+
+A future improvement is to automate backups and store copies in Amazon S3.

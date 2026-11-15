@@ -800,3 +800,83 @@ We practiced two methods of accessing the EC2 server:
 We retained the SSH inbound rule for learning purposes. Restricting SSH to a trusted IP address or using SSM without public SSH access is a future security improvement.
 
 **Stage 11 result:** Caddy was configured as a reverse proxy, Let's Encrypt certificates were obtained, HTTPS was verified, HTTP redirection worked, and both domain names opened successfully in a browser.
+
+## Stage 12 — Database Backup and Restoration Guide
+
+### 1. Backup Directory
+
+The backup directory on the EC2 server is:
+
+`/opt/employee-support-backups/`
+
+Create it using:
+
+```bash
+sudo mkdir -p /opt/employee-support-backups
+```
+
+### 2. Create a Database Backup
+
+The following command uses a temporary Docker container to create a backup of the live SQLite database:
+
+```bash
+sudo docker run --rm \
+  -v employee-support-data:/source:ro \
+  -v /opt/employee-support-backups:/backup \
+  --entrypoint python \
+  145837567819.dkr.ecr.us-east-1.amazonaws.com/employee-support-portal:f0a70bb177eb21f37416d2ae333f349074727f80 \
+  -c "import sqlite3; source=sqlite3.connect('file:/source/support.db?mode=ro', uri=True); backup=sqlite3.connect('/backup/support-backup.db'); source.backup(backup); backup.close(); source.close(); print('Database backup completed successfully')"
+```
+
+### 3. Verify the Backup File
+
+```bash
+sudo ls -lh /opt/employee-support-backups/
+```
+
+### 4. Verify Backup Records
+
+```bash
+sudo docker run --rm \
+  -v /opt/employee-support-backups:/backup:ro \
+  --entrypoint python \
+  145837567819.dkr.ecr.us-east-1.amazonaws.com/employee-support-portal:f0a70bb177eb21f37416d2ae333f349074727f80 \
+  -c "import sqlite3; conn=sqlite3.connect('file:/backup/support-backup.db?mode=ro', uri=True); print('Backup support requests:', conn.execute('SELECT COUNT(*) FROM support_requests').fetchone()[0]); conn.close()"
+```
+
+### 5. Prepare the Restoration Directory
+
+```bash
+sudo mkdir -p /opt/employee-support-restore-test
+```
+
+### 6. Restore the Backup
+
+```bash
+sudo docker run --rm \
+  -v /opt/employee-support-backups:/backup:ro \
+  -v /opt/employee-support-restore-test:/restore \
+  --entrypoint python \
+  145837567819.dkr.ecr.us-east-1.amazonaws.com/employee-support-portal:f0a70bb177eb21f37416d2ae333f349074727f80 \
+  -c "import sqlite3; source=sqlite3.connect('file:/backup/support-backup.db?mode=ro', uri=True); restored=sqlite3.connect('/restore/support.db'); source.backup(restored); restored.close(); source.close(); print('Database restoration completed successfully')"
+```
+
+### 7. Verify the Restored Database
+
+```bash
+sudo docker run --rm \
+  -v /opt/employee-support-restore-test:/restore:ro \
+  --entrypoint python \
+  145837567819.dkr.ecr.us-east-1.amazonaws.com/employee-support-portal:f0a70bb177eb21f37416d2ae333f349074727f80 \
+  -c "import sqlite3; conn=sqlite3.connect('file:/restore/support.db?mode=ro', uri=True); print('Restored support requests:', conn.execute('SELECT COUNT(*) FROM support_requests').fetchone()[0]); conn.close()"
+```
+
+### Important Notes
+
+- `--rm` automatically removes each temporary container after execution.
+- The original Docker volume is mounted read-only during backup.
+- The original backup is mounted read-only during restoration.
+- The restoration test uses a separate directory and does not overwrite the live database.
+- These backups are stored on the same EC2 server. A future improvement is to automate backups and copy them to Amazon S3.
+
+**Verified result:** Original database: 8 records. Backup database: 8 records. Restored database: 8 records.

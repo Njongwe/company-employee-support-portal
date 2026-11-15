@@ -369,3 +369,69 @@ Two remote access methods were used during this project:
 - **AWS Systems Manager Session Manager:** Provides browser-based or supported terminal access without requiring an inbound SSH connection.
 
 Both methods were practiced. SSH access remains available for learning, while SSM provides an alternative remote administration method.
+
+## Stage 12 — Database Backup and Disaster Recovery
+
+### 1. Original Database
+
+The Employee Support Portal stores employee support requests in an SQLite database named `support.db`.
+
+The database is stored in the Docker named volume:
+
+`employee-support-data`
+
+The volume is mounted inside the application container at:
+
+`/app/database`
+
+On the EC2 host, the database is physically stored at:
+
+`/var/lib/docker/volumes/employee-support-data/_data/support.db`
+
+New employee support requests are saved to this live database.
+
+### 2. Database Backup
+
+A backup directory was created on the EC2 server:
+
+`/opt/employee-support-backups/`
+
+A temporary Docker container was used to access the original database volume and create a separate backup file:
+
+`/opt/employee-support-backups/support-backup.db`
+
+The existing Employee Support Portal Docker image was reused. The original application container was not stopped or modified.
+
+The source volume and backup directory were connected to the temporary container using Docker volume mounts and a bind mount.
+
+SQLite's backup API was used to create a consistent database copy.
+
+### 3. Database Restoration Test
+
+A separate restoration directory was created:
+
+`/opt/employee-support-restore-test/`
+
+Another temporary Docker container was used to restore the backup into:
+
+`/opt/employee-support-restore-test/support.db`
+
+The original production database and backup file were not overwritten.
+
+### 4. Verification Results
+
+The original database contained 8 support requests.
+
+The backup database was verified and contained 8 support requests.
+
+The restored database was also verified and contained 8 support requests.
+
+This confirmed that the backup could be successfully restored.
+
+### 5. Disaster Recovery Consideration
+
+The backup and restored database are currently stored on the same EC2 server as the original database.
+
+This provides a local backup and restoration test, but it does not protect against complete EC2 instance or underlying storage failure.
+
+Future improvements include automated backups and storing backup copies separately in Amazon S3.
