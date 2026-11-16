@@ -608,8 +608,118 @@ These are separate files in separate locations.
 
 ### 6. Important Disaster Recovery Warning
 
-The original, backup and restored databases are currently stored on the same EC2 server.
+**Problem:** The live database, local backups and restored test database are stored on the EC2 server.
 
-If the EC2 server or its underlying storage fails, all three copies could be lost.
+If the EC2 server or its underlying storage fails, these local copies could be lost.
 
-A future improvement is to automate backups and store copies in Amazon S3.
+**Solution:** Automated database backups are now uploaded to Amazon S3 for off-server protection.
+
+The S3 backup was downloaded and tested successfully without overwriting the live database.
+
+### 7. Amazon S3 Upload Access Denied
+
+**Problem:** The AWS CLI returns `AccessDenied` when uploading a database backup to Amazon S3.
+
+**Check the EC2 IAM identity:**
+
+```bash
+sudo aws sts get-caller-identity
+```
+
+**Check the S3 bucket access:**
+
+```bash
+sudo aws s3 ls s3://employee-support-portal-backups-145837567819-us-east-1-an/
+```
+
+**Possible causes:**
+- The EC2 instance is using the wrong IAM role.
+- The IAM role does not have the required S3 permissions.
+- The bucket policy prevents the upload.
+
+The EC2 IAM role must have the required bucket listing and object upload permissions.
+
+### 8. S3 Upload Works but Deletion Is Denied
+
+**Problem:** Uploading a backup to S3 succeeds, but deleting an object returns `AccessDenied`.
+
+**Cause:** The EC2 IAM role does not have `s3:DeleteObject` permission.
+
+**Important:** This is not a backup failure. The backup process only requires the permissions needed to list the bucket and upload backup objects. Delete permission is not required for our backup automation.
+
+We confirmed that the S3 upload worked even though deletion was denied.
+
+### 9. Backup Log Does Not Show S3 Downloads
+
+**Problem:** The backup log shows successful database backups and S3 uploads but does not show manually downloaded files.
+
+**Cause:** The backup log records activities performed by `/opt/backup-database.sh`. Our S3 recovery download was performed separately using the AWS CLI.
+
+**Remember:**
+- The backup script records local backup creation and S3 uploads.
+- A separate manual S3 download is not automatically recorded in that log.
+
+View the backup log:
+
+```bash
+sudo tail -n 25 /opt/employee-support-backups/backup.log
+```
+
+### 10. Cron Does Not Execute the Backup Script
+
+**Problem:** The scheduled backup does not run automatically.
+
+**Check the root user's Cron schedule:**
+
+```bash
+sudo crontab -l
+```
+
+Expected schedule:
+
+```text
+0 0 * * * /opt/backup-database.sh
+```
+
+**Check whether the Cron service is running:**
+
+```bash
+sudo systemctl is-active crond
+```
+
+**Check whether Cron is enabled at startup:**
+
+```bash
+sudo systemctl is-enabled crond
+```
+
+Expected results:
+
+```text
+active
+enabled
+```
+
+**Important:** The EC2 server uses UTC. The configured schedule runs at midnight UTC every day.
+
+### 11. Downloaded S3 Backup Fails Verification
+
+**Problem:** A downloaded backup cannot be read or does not pass SQLite integrity checks.
+
+**Check the file type:**
+
+```bash
+sudo file /opt/employee-support-restore/automatic-s3-test/support-backup-2026-11-16_02-24-24.db
+```
+
+**Check the SQLite database integrity:**
+
+Use the SQLite integrity check documented in Stage 12 of the Project Guide.
+
+Expected result:
+
+```text
+Database integrity: ok
+```
+
+If the check fails, do not use the backup to replace the live database. Investigate the backup file and try another verified backup.

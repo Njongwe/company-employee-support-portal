@@ -871,12 +871,321 @@ sudo docker run --rm \
   -c "import sqlite3; conn=sqlite3.connect('file:/restore/support.db?mode=ro', uri=True); print('Restored support requests:', conn.execute('SELECT COUNT(*) FROM support_requests').fetchone()[0]); conn.close()"
 ```
 
+### 8. Create the Automated Database Backup Script
+
+We created a Bash script on the EC2 server to automate database backups and upload them to Amazon S3.
+
+Script location:
+
+`/opt/backup-database.sh`
+
+Before updating the script, we created a safety copy:
+
+```bash
+sudo cp /opt/backup-database.sh /opt/backup-database.sh.before-s3
+```
+
+Open the script:
+
+```bash
+sudo nano /opt/backup-database.sh
+```
+
+The updated script contains:
+
+```bash
+#!/bin/bash
+
+set -e
+
+# Employee Support Portal - Automated Database Backup
+
+BACKUP_DIR="/opt/employee-support-backups"
+LOG_FILE="$BACKUP_DIR/backup.log"
+
+S3_BUCKET="employee-support-portal-backups-145837567819-us-east-1-an"
+
+IMAGE="145837567819.dkr.ecr.us-east-1.amazonaws.com/employee-support-portal:f0a70bb177eb21f37416d2ae333f349074727f80"
+
+TIMESTAMP=$(date +"%Y-%m-%d_%H-%M-%S")
+BACKUP_NAME="support-backup-$TIMESTAMP.db"
+
+exec >> "$LOG_FILE" 2>&1
+
+trap 'echo "ERROR: Backup process failed at $(date)"' ERR
+
+echo "Starting database backup: $(date)"
+
+# Step 1: Create local SQLite backup
+docker run --rm \
+  -v employee-support-data:/source:ro \
+  -v "$BACKUP_DIR":/backup \
+  --entrypoint python \
+  "$IMAGE" \
+  -c "import sqlite3; source=sqlite3.connect('file:/source/support.db?mode=ro', uri=True); backup=sqlite3.connect('/backup/$BACKUP_NAME'); source.backup(backup); backup.close(); source.close(); print('Database backup completed successfully')"
+
+# Step 2: Verify local backup exists
+test -s "$BACKUP_DIR/$BACKUP_NAME"
+
+echo "Local backup verified: $BACKUP_NAME"
+
+# Step 3: Upload backup to Amazon S3
+aws s3 cp \
+  "$BACKUP_DIR/$BACKUP_NAME" \
+  "s3://$S3_BUCKET/$BACKUP_NAME"
+
+echo "S3 upload completed successfully: $BACKUP_NAME"
+
+echo "Backup completed successfully: $BACKUP_NAME"
+echo "Finished: $(date)"
+echo "----------------------------------------"
+```
+
+**Explanation:**
+
+- `set -e` stops the script when a command fails.
+- `BACKUP_DIR` specifies where local database backups are stored.
+- `LOG_FILE` specifies where backup activities are recorded.
+- `S3_BUCKET` specifies the Amazon S3 bucket.
+- `TIMESTAMP` generates a unique date and time for each backup.
+- `docker run --rm` starts a temporary container to create the SQLite backup.
+- The original Docker volume is mounted read-only.
+- `test -s` checks that the backup file exists and is not empty.
+- `aws s3 cp` uploads the backup to Amazon S3.
+- `trap` records an error message when a command fails.
+
+### 9. Validate and Execute the Backup Script
+
+Check the Bash script syntax:
+
+```bash
+sudo bash -n /opt/backup-database.sh
+```
+
+No output indicates that the syntax check passed.
+
+Check the script permissions:
+
+```bash
+sudo ls -l /opt/backup-database.sh
+```
+
+The script had executable permission.
+
+Execute the backup script manually:
+
+```bash
+sudo /opt/backup-database.sh
+```
+
+The script redirects its output to the log file, so the terminal does not display the backup messages directly.
+
+Check the latest backup activities:
+
+```bash
+sudo tail -n 20 /opt/employee-support-backups/backup.log
+```
+
+**Verified result:** The script successfully created a timestamped SQLite backup, verified the local file, uploaded it to Amazon S3, and completed successfully.
+
+### 10. Configure Automatic Daily Backups Using Linux Cron
+
+We configured Linux Cron to execute the backup script automatically every day at midnight UTC.
+
+The root user's Cron schedule is:
+
+```bash
+0 0 * * * /opt/backup-database.sh
+```
+
+View the scheduled task:
+
+```bash
+sudo crontab -l
+```
+
+Check whether the Cron service is running:
+
+```bash
+sudo systemctl is-active crond
+```
+
+Expected result:
+
+```text
+active
+```
+
+Check whether Cron is enabled to start automatically after an EC2 restart:
+
+```bash
+sudo systemctl is-enabled crond
+```
+
+Expected result:
+
+```text
+enabled
+```
+
+**Verified result:** The daily Cron schedule was present, the Cron service was active, and it was enabled at startup.
+
+The backup script was manually executed and tested successfully. The next scheduled midnight execution had not yet been observed during this exercise.
+
+### 11. Verify Amazon S3 Upload and IAM Permissions
+
+The EC2 instance uses its attached IAM role to access Amazon S3.
+
+Verify the identity used by the EC2 instance:
+
+```bash
+sudo aws sts get-caller-identity
+```
+
+List the objects in the S3 bucket:
+
+```bash
+sudo aws s3 ls s3://employee-support-portal-backups-145837567819-us-east-1-an/
+```
+
+Verify the automatically uploaded backup:
+
+```bash
+sudo aws s3 ls s3://employee-support-portal-backups-145837567819-us-east-1-an/support-backup-2026-11-16_02-24-24.db
+```
+
+Verified output:
+
+```text
+2026-11-16 02:24:27      12288 support-backup-2026-11-16_02-24-24.db
+```
+
+We also tested S3 upload permission using a temporary test file:
+
+```bash
+echo "S3 upload permission test" | sudo tee /tmp/s3-upload-test.txt
+```
+
+Upload the test file:
+
+```bash
+sudo aws s3 cp /tmp/s3-upload-test.txt s3://employee-support-portal-backups-145837567819-us-east-1-an/s3-upload-test.txt
+```
+
+The upload succeeded.
+
+An attempt to delete the temporary S3 test object was denied because the EC2 IAM role did not have `s3:DeleteObject` permission.
+
+This confirmed that the role could perform the required listing and upload operations, while deletion was not permitted. Delete permission was not needed for the backup process.
+
+### 12. Download the S3 Backup for Recovery Testing
+
+To test disaster recovery, we downloaded the automatically uploaded backup from Amazon S3 into a separate directory on the EC2 server.
+
+Create the recovery test directory:
+
+```bash
+sudo mkdir -p /opt/employee-support-restore/automatic-s3-test
+```
+
+Download the backup:
+
+```bash
+sudo aws s3 cp \
+s3://employee-support-portal-backups-145837567819-us-east-1-an/support-backup-2026-11-16_02-24-24.db \
+/opt/employee-support-restore/automatic-s3-test/
+```
+
+Verify the downloaded file:
+
+```bash
+sudo ls -lh /opt/employee-support-restore/automatic-s3-test/
+```
+
+Identify the database file type:
+
+```bash
+sudo file /opt/employee-support-restore/automatic-s3-test/support-backup-2026-11-16_02-24-24.db
+```
+
+**Verified result:** The backup was downloaded successfully and identified as a SQLite 3.x database. Its file size was 12 KB.
+
+### 13. Verify the Downloaded Database
+
+Check the SQLite database integrity:
+
+```bash
+sudo docker run --rm \
+-v /opt/employee-support-restore/automatic-s3-test:/restore:ro \
+--entrypoint python \
+145837567819.dkr.ecr.us-east-1.amazonaws.com/employee-support-portal:f0a70bb177eb21f37416d2ae333f349074727f80 \
+-c "import sqlite3; db=sqlite3.connect('file:/restore/support-backup-2026-11-16_02-24-24.db?mode=ro', uri=True); print('Database integrity:', db.execute('PRAGMA integrity_check').fetchone()[0]); db.close()"
+```
+
+Verified output:
+
+```text
+Database integrity: ok
+```
+
+Count the support requests in the downloaded backup:
+
+```bash
+sudo docker run --rm \
+-v /opt/employee-support-restore/automatic-s3-test:/restore:ro \
+--entrypoint python \
+145837567819.dkr.ecr.us-east-1.amazonaws.com/employee-support-portal:f0a70bb177eb21f37416d2ae333f349074727f80 \
+-c "import sqlite3; db=sqlite3.connect('file:/restore/support-backup-2026-11-16_02-24-24.db?mode=ro', uri=True); print('Support requests in S3 backup:', db.execute('SELECT COUNT(*) FROM support_requests').fetchone()[0]); db.close()"
+```
+
+Verified output:
+
+```text
+Support requests in S3 backup: 9
+```
+
+### 14. Compare the Live Database with the S3 Backup
+
+The final recovery test compared the actual support request records in the live database with the downloaded S3 backup.
+
+Run:
+
+```bash
+sudo docker run --rm \
+-v employee-support-data:/source:ro \
+-v /opt/employee-support-restore/automatic-s3-test:/restore:ro \
+--entrypoint python \
+145837567819.dkr.ecr.us-east-1.amazonaws.com/employee-support-portal:f0a70bb177eb21f37416d2ae333f349074727f80 \
+-c "import sqlite3; a=sqlite3.connect('file:/source/support.db?mode=ro',uri=True); b=sqlite3.connect('file:/restore/support-backup-2026-11-16_02-24-24.db?mode=ro',uri=True); x=a.execute('SELECT * FROM support_requests ORDER BY rowid').fetchall(); y=b.execute('SELECT * FROM support_requests ORDER BY rowid').fetchall(); print('Live database records:',len(x)); print('S3 backup records:',len(y)); print('Records match:',x == y); a.close(); b.close()"
+```
+
+Verified output:
+
+```text
+Live database records: 9
+S3 backup records: 9
+Records match: True
+```
+
+Both databases contained the same nine support requests.
+
+The live database and downloaded backup were mounted read-only during this comparison. The live database was not overwritten or modified.
+
 ### Important Notes
 
-- `--rm` automatically removes each temporary container after execution.
+- `--rm` automatically removes each temporary Docker container after execution.
 - The original Docker volume is mounted read-only during backup.
-- The original backup is mounted read-only during restoration.
-- The restoration test uses a separate directory and does not overwrite the live database.
-- These backups are stored on the same EC2 server. A future improvement is to automate backups and copy them to Amazon S3.
+- The backup verification and comparison operations use read-only database access.
+- The backup script stores local backups in `/opt/employee-support-backups/`.
+- The backup log is stored at `/opt/employee-support-backups/backup.log`.
+- The root Cron schedule runs daily at midnight UTC.
+- Amazon S3 provides off-server storage for the database backups.
+- The S3 download test was performed in a separate recovery directory.
+- The recovery test did not overwrite the live database.
+- The backup script logs its backup and upload activities. The separate manual S3 download operation was not recorded in that backup log.
 
-**Verified result:** Original database: 8 records. Backup database: 8 records. Restored database: 8 records.
+**Earlier manual restoration test:** Original database: 8 records. Backup database: 8 records. Restored database: 8 records.
+
+**Automated S3 recovery test (November 16, 2026):** Live database: 9 records. Downloaded S3 backup: 9 records. Record comparison: `True`. SQLite integrity check: `ok`.
+
+**Stage 12 result:** Database backups were automated using Bash and Linux Cron, timestamped backups were uploaded successfully to Amazon S3, and an S3 backup was downloaded and verified. All nine support requests matched the live database.

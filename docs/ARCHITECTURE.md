@@ -430,8 +430,133 @@ This confirmed that the backup could be successfully restored.
 
 ### 5. Disaster Recovery Consideration
 
-The backup and restored database are currently stored on the same EC2 server as the original database.
+The original database and local backup files are stored on the EC2 server.
 
-This provides a local backup and restoration test, but it does not protect against complete EC2 instance or underlying storage failure.
+To improve disaster recovery, automated database backups were configured to upload copies to Amazon S3.
 
-Future improvements include automated backups and storing backup copies separately in Amazon S3.
+Amazon S3 provides off-server backup storage. This means a backup can be retrieved even if the original EC2 server becomes unavailable.
+
+### 6. Automated Database Backup Architecture
+
+A Bash script was created on the EC2 server:
+
+`/opt/backup-database.sh`
+
+The script automates the database backup process.
+
+**Backup components and responsibilities:**
+
+| Component | Responsibility |
+|---|---|
+| SQLite database | Stores employee support requests |
+| Docker named volume | Provides persistent database storage |
+| Temporary Docker container | Creates a separate SQLite backup |
+| Bash backup script | Automates backup creation and S3 upload |
+| Local backup directory | Stores timestamped database backups |
+| Linux Cron | Runs the backup script automatically |
+| AWS CLI | Uploads database backups to Amazon S3 |
+| Amazon S3 | Provides off-server backup storage |
+| Backup log | Records backup activities and results |
+
+**Automated backup flow:**
+
+```mermaid
+flowchart TD
+    A["SQLite Database<br/>employee-support-data"]
+    B["Linux Cron<br/>Daily at Midnight UTC"]
+    C["Bash Backup Script<br/>/opt/backup-database.sh"]
+    D["Temporary Docker Container"]
+    E["Timestamped Local Backup<br/>/opt/employee-support-backups/"]
+    F["Verify Backup File"]
+    G["AWS CLI Upload"]
+    H["Amazon S3 Bucket"]
+    I["Backup Log<br/>backup.log"]
+
+    A --> D
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    C --> I
+```
+
+The original database volume is mounted read-only when the temporary Docker container creates the backup.
+
+Each backup receives a timestamped filename to distinguish it from previous backups.
+
+The script verifies that the local backup file exists and is not empty before uploading it to Amazon S3.
+
+### 7. Automatic Backup Scheduling and Monitoring
+
+Linux Cron was configured to execute the backup script every day at midnight UTC.
+
+The root user's Cron schedule is:
+
+`0 0 * * * /opt/backup-database.sh`
+
+The backup script writes its output to:
+
+`/opt/employee-support-backups/backup.log`
+
+The log records:
+
+- Backup start time.
+- Successful SQLite backup creation.
+- Local backup file verification.
+- Successful Amazon S3 upload.
+- Backup completion time.
+- Backup failure messages.
+
+The EC2 instance uses its attached IAM role to access Amazon S3 through the AWS CLI.
+
+The IAM role was verified to allow the required bucket listing and object upload operations. Object deletion permission was not required by the backup process.
+
+### 8. Amazon S3 Disaster Recovery Architecture
+
+A recovery test was performed using a backup uploaded automatically to Amazon S3.
+
+The backup was downloaded into a separate recovery test directory on the EC2 server:
+
+`/opt/employee-support-restore/automatic-s3-test/`
+
+**Recovery flow:**
+
+```mermaid
+flowchart TD
+    A["Amazon S3<br/>Stored Database Backup"]
+    B["AWS CLI Download"]
+    C["EC2 Recovery Test Directory"]
+    D["SQLite File Type Verification"]
+    E["SQLite Integrity Check"]
+    F["Support Request Count Verification"]
+    G["Compare Live and Backup Records"]
+    H["Recovery Verified"]
+
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+```
+
+The downloaded database was checked using SQLite's `PRAGMA integrity_check`.
+
+The database integrity check returned:
+
+`ok`
+
+The downloaded backup contained 9 support requests.
+
+The live database also contained 9 support requests.
+
+The actual records were compared, and the result was:
+
+`Records match: True`
+
+The live database and downloaded backup were mounted read-only during the comparison. The production database was not overwritten or modified.
+
+**Stage 12 architecture result:** The project now has a local database backup process, automated daily backup scheduling, Amazon S3 off-server storage, and a tested recovery process.
