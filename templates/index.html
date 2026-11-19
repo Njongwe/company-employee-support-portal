@@ -13,14 +13,17 @@
     <form action="/submit" method="POST">
         <label for="name">Your Name:</label><br>
         <input type="text" id="name" name="name" required><br><br>
-
-       <label for="category">Support Category:</label><br>
-<select id="category" name="category" required>
-    <option value="">Choose a category</option>
-    <option value="Computer Problem">Computer Problem</option>
-    <option value="Account Access">Account Access</option>
-    <option value="Software Problem">Software Problem</option>
-    <option value="Other">Other</option>
+        <label for="email">Email Address:</label><br>
+        <input type="email" id="email" name="email" required><br><br>
+        <label for="telephone">Telephone Number:</label><br>
+        <input type="tel" id="telephone" name="telephone" required><br><br>
+        <label for="category">Support Category:</label><br>
+        <select id="category" name="category" required>
+        <option value="">Choose a category</option>
+        <option value="Computer Problem">Computer Problem</option>
+        <option value="Account Access">Account Access</option>
+        <option value="Software Problem">Software Problem</option>
+        <option value="Other">Other</option>
 </select><br><br>
  <label for="problem">Describe Your Problem:</label><br>
         <textarea id="problem" name="problem" rows="5" required></textarea><br><br>

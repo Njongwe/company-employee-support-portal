@@ -1,3 +1,4 @@
+
 import pytest
 import sqlite3
 import tempfile
@@ -21,7 +22,9 @@ def client():
             name TEXT NOT NULL,
             category TEXT NOT NULL,
             problem TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            email TEXT,
+            telephone TEXT
         )
     """)
 
@@ -47,6 +50,8 @@ def test_submit_support_request(client):
         "/submit",
         data={
             "name": "Test Employee",
+            "email": "test@example.com",
+            "telephone": "2025550101",
             "category": "Account Access",
             "problem": "Unable to log in"
         }
@@ -55,17 +60,22 @@ def test_submit_support_request(client):
     assert response.status_code == 200
     assert b"Support Request Received" in response.data
     assert b"Test Employee" in response.data
+    assert b"test@example.com" in response.data
+    assert b"2025550101" in response.data
 
     connection = sqlite3.connect(app.config["DATABASE"])
 
     saved_request = connection.execute(
-        "SELECT name, category, problem FROM support_requests"
+        "SELECT name, email, telephone, category, problem FROM support_requests"
     ).fetchone()
 
     connection.close()
 
     assert saved_request == (
         "Test Employee",
+        "test@example.com",
+        "2025550101",
         "Account Access",
         "Unable to log in"
     )
+

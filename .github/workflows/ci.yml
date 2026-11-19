@@ -1,9 +1,7 @@
 name: Company Employee Support Portal CI/CD
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,6 +9,7 @@ permissions:
 
 jobs:
   test:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
